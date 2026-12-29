@@ -2,6 +2,31 @@
 
 All notable changes to `qwen4-35b-a3b-r9700-radiance` (fork of [StillDeadcode/radiance](https://codeberg.org/StillDeadcode/radiance) `v2.6.0` tuned for dual AMD Radeon AI PRO R9700 `gfx1201` + dual Xeon Platinum 8160 AVX-512 hosts).
 
+## [v3.1.0] - 2026-12-29
+
+> **Status:** Cross-engine backports landed on branch `feat/v3.1.0-ling33-backports` (code commit [`26c42c0a`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/26c42c0a), Docker context [`3760665a`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/3760665a)). Offline test gates pass (`222/222` Rust, `10/10` CTest suites). **Track-4 dual-R9700 GPU re-verification is pending** — all GPU benchmark metrics remain verified `v3.0.0` records.
+
+### Added & Changed (Cross-Engine Backports & Build Hygiene)
+- **Thinking Safety & Anti-Loop Controls (`core/sample/sampler.{h,cpp}`, `core/sample/sample_rust_ffi.h`, `crates/rad-sample/src/{lib,sampler}.rs`, `Dockerfile`):**
+  - Added proportional thinking cap `effective_thinking_budget()` (`RADIANCE_THINK_MAX_FRAC=0.75`, clamped `[0.0, 0.95]`, applies when `max_tokens >= 128` to reserve room for visible reply after `</think>`).
+  - Baked `RADIANCE_DRY_RESET_ON_THINK_CLOSE=1`, `RADIANCE_THINK_MAX_FRAC=0.75`, `RADIANCE_THINK_SOFT_CLOSE_FRAC=0.65`, `RADIANCE_THINK_HESITATION_MAX_NGRAM_REPEAT=3`, `RADIANCE_THINK_HESITATION_MIN_TOK=384`, and `RADIANCE_MEDIA_DECODE_CACHE=1` into `Dockerfile` runtime `ENV` defaults.
+  - Added `Sampler::attach_vocab()` think-boundary piece flags (`rad_rust_sampler_is_think_boundary_piece`) and `accept_think` tracking to defer lazy grammar triggers inside reasoning blocks.
+- **`CPU-TAIL` Staging Guard (`core/runtime/ctx.h`):** Guarded `Ctx::ct_on()` with `!staging_` so `CPU-TAIL` never activates during staging passes.
+- **THP `prefault()` Convoy Fix (`core/device/aql.cpp`):** Added `online_numa_nodes()` thread scaling, spawn-all `std::atomic<bool> go` launch barrier before entering `MADV_POPULATE_WRITE` (avoids `pthread_create` `down_write(&mm->mmap_lock)` convoy behind read locks during THP compaction), and `64 MiB` chunking to bound `mmap_lock` hold time.
+- **Grammar & Schema Cache Scaling (`core/sample/{gbnf,grammar}.{h,cpp}`):**
+  - Added `allow_trigger` parameter to `GbnfGrammar::accept_token()` / `GrammarBackend::accept_token()` so lazy grammars ignore trigger tokens inside reasoning blocks.
+  - Raised `GbnfProgram::kMaxMasks` from `512` to `4096` to avoid mask eviction thrashing on large multi-tool schemas across speculative rows.
+  - Replaced `O(N)` `SchemaCache` scan (`std::map`) with bounded `O(1)` LRU (`std::unordered_map` + `std::list`, `kMaxEntries = 256`, `kMaxBytes = 64 MiB`, strong exception safety).
+- **Vision Decode, `swscaler` & Embedding Caches (`core/mm/{media,processor}.cpp`, `core/vision_cache.h`, `core/vision_tag.h`, `core/server/request_scope.h`, `core/transport_scope.h`, `core/engine.h`, `core/engine_mm.cpp`, `core/server/{http,server}.{h,cpp}`, `core/CMakeLists.txt`):**
+  - Added `RADIANCE_MEDIA_DECODE_CACHE=1` LRU `DecodeCache` in `core/mm/processor.cpp` keyed on raw content hash and transform config.
+  - Mapped deprecated `AV_PIX_FMT_YUVJ{420,422,444,440}P` to `AV_PIX_FMT_YUV{420,422,444,440}P` before `sws_getCachedContext()` in `core/mm/media.cpp`.
+  - Enabled `RAD_HAVE_VISION_DIGEST=1` (optional `OpenSSL::Crypto` + built-in FIPS 180-4 SHA-256 fallback in `core/server/request_scope.h`) and scoped `VisionCache` (`core/vision_cache.h`, `core/vision_tag.h`) generalized for `(e.modalities & RAD_MM_IMAGE) != 0` and untyped `seg_at[0] >= 0` single-segment image towers.
+- **Tests & Build Context (`tests/{CMakeLists.txt,gbnf_test.cpp,sample_test.cpp,vision_cache_test.cpp}`, `.dockerignore`):** Added unit/regression tests for `gbnf`, `sample` thinking budgets/boundaries, and `vision_cache` (`RADIANCE_DS41_VISION_MIB=16`, `RAD_TEST_CPU_BUDGET_gbnf_test=25`), and updated `.dockerignore` (`3760665a`) to exclude `target`, `docs`, `assets`, and chart scripts from the Docker build context.
+
+### Verified (`v3.1.0` Offline Gates on `26c42c0a`)
+- **Rust & CTest Offline Suites:** `222/222` Rust tests PASS, `10/10` CTest suites PASS.
+- **Track-4 Pending:** Docker image rebuild (`qwen4-radiance:v3.1.0` / `ghcr.io/drwolfen/qwen4-35b-a3b-r9700-radiance:v3.1.0`), live dual-R9700 GPU verification, `r4d_selftest`, `--autodiagnose`, `kld-ref`, and `bench_qwen4`/`cardclock` re-measurement remain pending.
+
 ## [v3.0.0] - 2026-12-08
 
 ### Added & Changed (`gfx1201` Kernel Optimizations + Full Host & Tools Rust Rewrite)

@@ -3,6 +3,10 @@
 
 Visual style mirrors deepseek-v4.1-flash-r9700-affinity (`docs/assets/*.svg`), reading every
 data point directly from `docs/benchmarks/*.json`. Zero third-party dependencies.
+
+v3.1.0* (commit 26c42c0a) has offline verification only (222/222 Rust, 10/10 CTest); no GPU
+benchmark points are fabricated. Charts keep all verified v1.0.0–v3.0.0 measurements intact
+and mark Track-4 GPU verification pending.
 """
 from __future__ import annotations
 
@@ -31,6 +35,14 @@ AMBER = "#fbbf24"
 ORANGE = "#f97316"
 VIOLET = "#a78bfa"
 GREEN = "#4ade80"
+ROSE = "#f43f5e"
+
+V310_STRIP_TEXT = (
+    "v3.1.0* (26c42c0a · Track-4 GPU pending):  "
+    "THINK_MAX_FRAC=0.75  ·  DRY_RESET_ON_THINK_CLOSE=1  ·  hes=3@384  ·  SOFT_CLOSE_FRAC=0.65  ·  "
+    "!staging_ ct_on()  ·  prefault() barrier/64 MiB  ·  allow_trigger + kMaxMasks=4096 + O(1) SchemaCache  ·  "
+    "DecodeCache + YUVJ* + SHA-256 VisionCache"
+)
 
 
 def load_json(name: str) -> dict | None:
@@ -39,6 +51,8 @@ def load_json(name: str) -> dict | None:
 
 
 def svg_header(w: int, h: int, title: str, subtitle: str, badge_top: str, badge_bot: str) -> list[str]:
+    badge_w = 548
+    badge_x = w - badge_w - 28
     return [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Helvetica, Arial, sans-serif">',
         "  <defs>",
@@ -64,11 +78,20 @@ def svg_header(w: int, h: int, title: str, subtitle: str, badge_top: str, badge_
         "    </filter>",
         "  </defs>",
         f'  <rect x="0" y="0" width="{w}" height="{h}" rx="12" fill="url(#bgGrad)" stroke="{BORDER}" stroke-width="1.5" />',
-        f'  <text x="30" y="34" fill="{TEXT}" font-size="18.5" font-weight="700">{escape(title)}</text>',
-        f'  <text x="30" y="54" fill="{MUTED}" font-size="11.2">{escape(subtitle)}</text>',
-        f'  <rect x="{w - 538}" y="14" width="510" height="46" rx="8" fill="{PANEL}" stroke="{BORDER}" />',
-        f'  <text x="{w - 524}" y="32" fill="{CYAN}" font-size="10.4" font-weight="700">{escape(badge_top)}</text>',
-        f'  <text x="{w - 524}" y="49" fill="{AMBER}" font-size="10.4" font-weight="700">{escape(badge_bot)}</text>',
+        f'  <text x="30" y="34" fill="{TEXT}" font-size="18.0" font-weight="700">{escape(title)}</text>',
+        f'  <text x="30" y="54" fill="{MUTED}" font-size="11.0">{escape(subtitle)}</text>',
+        f'  <rect x="{badge_x}" y="14" width="{badge_w}" height="46" rx="8" fill="{PANEL}" stroke="{BORDER}" />',
+        f'  <text x="{badge_x + 14}" y="32" fill="{CYAN}" font-size="10.2" font-weight="700">{escape(badge_top)}</text>',
+        f'  <text x="{badge_x + 14}" y="49" fill="{AMBER}" font-size="10.2" font-weight="700">{escape(badge_bot)}</text>',
+    ]
+
+
+def svg_footer_strip(w: int, y: int) -> list[str]:
+    sx = 84
+    sw = w - 112
+    return [
+        f'  <rect x="{sx}" y="{y}" width="{sw}" height="28" rx="6" fill="{PANEL}" stroke="{AMBER}" stroke-opacity="0.55" stroke-width="1" />',
+        f'  <text x="{sx + sw / 2:.1f}" y="{y + 17.5}" text-anchor="middle" fill="{TEXT2}" font-size="8.8" font-weight="600">{escape(V310_STRIP_TEXT)}</text>',
     ]
 
 
@@ -112,22 +135,21 @@ def build_decode_chart() -> str:
             cc4 = d4["tok_s_windows"][0] if d4 else None
         rows.append((label, sub, c1, c4, cc1, cc4))
 
-    W, H = 1440, 760
+    W, H = 1440, 792
     px0, px1 = 84, 1412
     t_top, t_bot = 112, 398
     b_top, b_bot = 466, 686
 
     peak_c4 = max(r[3] for r in rows)
-    v200_c1 = rows[-1][2]
-    v200_cc1 = next((r[4] for r in reversed(rows) if r[4] is not None), 0.0)
-    latest_tag = rows[-1][0]
-    badge_top = f"Peak c4 agg decode: {peak_c4:.2f} tok/s (v1.2.0 NT=0) · {latest_tag} c4: {rows[-1][3]:.2f} tok/s"
-    badge_bot = f"Peak c1 decode: 341.94 tok/s (v1.1.0 P1) · {latest_tag} c1: {v200_c1:.2f} ({v200_cc1:.1f} cardclock)"
+    v300_c1 = rows[-1][2]
+    v300_cc1 = next((r[4] for r in reversed(rows) if r[4] is not None), 0.0)
+    badge_top = f"Peak c4: {peak_c4:.2f} tok/s (v1.2.0 NT=0) · v3.0.0 c4: {rows[-1][3]:.2f} · v3.1.0*: Track-4 pending"
+    badge_bot = f"Peak c1: 341.94 tok/s (v1.1.0 P1) · v3.0.0 c1: {v300_c1:.2f} ({v300_cc1:.1f} cc) · 222/222 Rust"
     lines = svg_header(
         W,
         H,
-        f"Decode Throughput Progression (c4 & c1) — v1.0.0 → {latest_tag}",
-        "Dual AMD R9700 (gfx1201, TP=2, 235 W cap, IQ8R-HQ + DFlash2); bench_qwen4 (256/384 tok) & cardclock (20 s @ 1024 tok · higher is better ↑)",
+        "Decode Throughput Progression (c4 & c1) — v1.0.0 → v3.1.0*",
+        "Dual AMD R9700 (gfx1201, TP=2, 235 W cap, IQ8R-HQ + DFlash2); bench_qwen4 & cardclock (higher ↑ · *v3.1.0 GPU pending)",
         badge_top,
         badge_bot,
     )
@@ -170,27 +192,43 @@ def build_decode_chart() -> str:
         lines.append(f'  <text x="{px0 - 10}" y="{yy + 4:.1f}" text-anchor="end" fill="{MUTED}" font-size="11.2">{v}</text>')
     lines.append(f'  <text x="24" y="{(b_top + b_bot)/2:.1f}" transform="rotate(-90 24 {(b_top + b_bot)/2:.1f})" text-anchor="middle" fill="{MUTED}" font-size="11.8" font-weight="600">c1 Decode (tok/s ↑)</text>')
 
+    # Reserve rightmost column for v3.1.0* Track-4 pending (no fabricated points)
     n = len(rows)
-    x_pad = 64
-    xs = [px0 + x_pad + (px1 - px0 - 2 * x_pad) * i / max(1, n - 1) for i in range(n)]
+    n_slots = n + 1
+    x_pad = 58
+    all_xs = [px0 + x_pad + (px1 - px0 - 2 * x_pad) * i / max(1, n_slots - 1) for i in range(n_slots)]
+    xs = all_xs[:n]
+    pending_x = all_xs[n]
 
     for i, (label, sub, _, _, _, _) in enumerate(rows):
         x = xs[i]
         lines.append(f'  <line x1="{x:.1f}" y1="{t_top}" x2="{x:.1f}" y2="{t_bot + 10}" stroke="#1c2128" stroke-width="1" />')
         lines.append(f'  <line x1="{x:.1f}" y1="{b_top}" x2="{x:.1f}" y2="{b_bot + 12}" stroke="#1c2128" stroke-width="1" />')
-        lines.append(f'  <text x="{x:.1f}" y="716" text-anchor="middle" fill="{TEXT}" font-size="10.2" font-weight="700">{escape(label)}</text>')
-        lines.append(f'  <text x="{x:.1f}" y="732" text-anchor="middle" fill="{MUTED}" font-size="9.4">{escape(sub)}</text>')
+        lines.append(f'  <text x="{x:.1f}" y="716" text-anchor="middle" fill="{TEXT}" font-size="10.0" font-weight="700">{escape(label)}</text>')
+        lines.append(f'  <text x="{x:.1f}" y="732" text-anchor="middle" fill="{MUTED}" font-size="9.2">{escape(sub)}</text>')
+
+    # Shaded Track-4 pending column for v3.1.0*
+    pend_w = 88
+    pend_x0 = pending_x - pend_w / 2
+    lines.append(f'  <rect x="{pend_x0:.1f}" y="{t_top}" width="{pend_w}" height="{t_bot - t_top + 10}" rx="4" fill="{AMBER}" fill-opacity="0.06" stroke="{AMBER}" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4,4" />')
+    lines.append(f'  <rect x="{pend_x0:.1f}" y="{b_top}" width="{pend_w}" height="{b_bot - b_top + 12}" rx="4" fill="{AMBER}" fill-opacity="0.06" stroke="{AMBER}" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4,4" />')
+    lines.append(f'  <text x="{pending_x:.1f}" y="{(t_top + t_bot)/2 - 4:.1f}" text-anchor="middle" fill="{AMBER}" font-size="10.2" font-weight="700">Track-4</text>')
+    lines.append(f'  <text x="{pending_x:.1f}" y="{(t_top + t_bot)/2 + 10:.1f}" text-anchor="middle" fill="{MUTED}" font-size="9.4">GPU pending</text>')
+    lines.append(f'  <text x="{pending_x:.1f}" y="{(b_top + b_bot)/2 - 4:.1f}" text-anchor="middle" fill="{AMBER}" font-size="10.2" font-weight="700">Track-4</text>')
+    lines.append(f'  <text x="{pending_x:.1f}" y="{(b_top + b_bot)/2 + 10:.1f}" text-anchor="middle" fill="{MUTED}" font-size="9.4">GPU pending</text>')
+    lines.append(f'  <text x="{pending_x:.1f}" y="716" text-anchor="middle" fill="{AMBER}" font-size="10.0" font-weight="700">v3.1.0*</text>')
+    lines.append(f'  <text x="{pending_x:.1f}" y="732" text-anchor="middle" fill="{MUTED}" font-size="9.2">backports</text>')
 
     # Annotate Reasoning & Anti-Loop Change transition between v2.0.0 Rust and v2.0.0 Smart
     smart_idx = next((idx for idx, r in enumerate(rows) if r[0] == "v2.0.0 Smart"), None)
     if smart_idx is not None and smart_idx > 0:
         rx = 0.5 * (xs[smart_idx - 1] + xs[smart_idx])
-        lines.append(f'  <line x1="{rx:.1f}" y1="{t_top + 4}" x2="{rx:.1f}" y2="{b_bot + 12}" stroke="#f43f5e" stroke-width="1.8" stroke-dasharray="5,4" />')
+        lines.append(f'  <line x1="{rx:.1f}" y1="{t_top + 4}" x2="{rx:.1f}" y2="{b_bot + 12}" stroke="{ROSE}" stroke-width="1.8" stroke-dasharray="5,4" />')
         box_w = 278
-        box_x = min(max(px0 + 10, rx - box_w / 2), px1 - box_w - 10)
-        lines.append(f'  <rect x="{box_x:.1f}" y="{t_bot - 36}" width="{box_w}" height="34" rx="6" fill="{BG_DARK}" fill-opacity="0.94" stroke="#f43f5e" stroke-width="1.2" />')
-        lines.append(f'  <text x="{box_x + box_w/2:.1f}" y="{t_bot - 22}" text-anchor="middle" fill="#fda4af" font-size="10.0" font-weight="700">▲ Reasoning &amp; Anti-Loop Change</text>')
-        lines.append(f'  <text x="{box_x + box_w/2:.1f}" y="{t_bot - 9}" text-anchor="middle" fill="{TEXT2}" font-size="8.8">tp-wire: exact · xhigh · DRY 0.5@1.75 · pp 0.35 · budget 12K</text>')
+        box_x = min(max(px0 + 10, rx - box_w / 2), pend_x0 - box_w - 8)
+        lines.append(f'  <rect x="{box_x:.1f}" y="118" width="{box_w}" height="34" rx="6" fill="{BG_DARK}" fill-opacity="0.94" stroke="{ROSE}" stroke-width="1.2" />')
+        lines.append(f'  <text x="{box_x + box_w/2:.1f}" y="132" text-anchor="middle" fill="#fda4af" font-size="10.0" font-weight="700">▲ Reasoning &amp; Anti-Loop Change</text>')
+        lines.append(f'  <text x="{box_x + box_w/2:.1f}" y="145" text-anchor="middle" fill="{TEXT2}" font-size="8.8">tp-wire: exact · xhigh · DRY 0.5@1.75 · pp 0.35 · budget 12K</text>')
 
     # Plot c4 primary series + area
     c4_pts = [(xs[i], y_map(rows[i][3], 530, 705, t_top, t_bot)) for i in range(n)]
@@ -200,17 +238,24 @@ def build_decode_chart() -> str:
     lines.append(f'  <polyline points="{poly_c4}" fill="none" stroke="{CYAN}" stroke-width="2.8" filter="url(#glow)" />')
 
     # cardclock c4 dashed
-    cc4_pts = [(xs[i], y_map(rows[i][5], 530, 705, t_top, t_bot), rows[i][5]) for i in range(n) if rows[i][5] is not None]
+    cc4_pts = [(i, xs[i], y_map(rows[i][5], 530, 705, t_top, t_bot), rows[i][5]) for i in range(n) if rows[i][5] is not None]
     if len(cc4_pts) >= 2:
-        lines.append(f'  <polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x,y,_ in cc4_pts)}" fill="none" stroke="{TEAL}" stroke-width="2.1" stroke-dasharray="6,4" />')
+        lines.append(f'  <polyline points="{" ".join(f"{x:.1f},{y:.1f}" for _,x,y,_ in cc4_pts)}" fill="none" stroke="{TEAL}" stroke-width="2.1" stroke-dasharray="6,4" />')
 
     for i, (x, y) in enumerate(c4_pts):
         lines.append(f'  <circle cx="{x:.1f}" cy="{y:.1f}" r="4.2" fill="{CYAN}" stroke="{BG_DARK}" stroke-width="1.4" />')
-        dy = -10 if i != 5 else -12
-        lines.append(f'  <text x="{x:.1f}" y="{y + dy:.1f}" text-anchor="middle" fill="{CYAN}" font-size="10.4" font-weight="700">{rows[i][3]:.1f}</text>')
-    for x, y, val in cc4_pts:
+        label = rows[i][0]
+        if label in ("v1.1.0 OFF", "v1.1.0 P1", "v2.0.0 Smart"):
+            dy = 17
+        elif i == 5:
+            dy = -12
+        else:
+            dy = -10
+        lines.append(f'  <text x="{x:.1f}" y="{y + dy:.1f}" text-anchor="middle" fill="{CYAN}" font-size="10.2" font-weight="700">{rows[i][3]:.1f}</text>')
+    for i, x, y, val in cc4_pts:
         lines.append(f'  <polygon points="{x:.1f},{y - 4.5:.1f} {x + 4.5:.1f},{y:.1f} {x:.1f},{y + 4.5:.1f} {x - 4.5:.1f},{y:.1f}" fill="{TEAL}" stroke="{BG_DARK}" stroke-width="1.2" />')
-        lines.append(f'  <text x="{x:.1f}" y="{y + 15:.1f}" text-anchor="middle" fill="{TEAL}" font-size="9.8" font-weight="600">{val:.1f}</text>')
+        dy_cc = -10 if rows[i][0] in ("v1.1.0 P1", "v2.0.0 Smart") else 15
+        lines.append(f'  <text x="{x:.1f}" y="{y + dy_cc:.1f}" text-anchor="middle" fill="{TEAL}" font-size="9.6" font-weight="600">{val:.1f}</text>')
 
     # Plot c1 primary series + area
     c1_pts = [(xs[i], y_map(rows[i][2], c1_min, c1_max, b_top, b_bot)) for i in range(n)]
@@ -226,11 +271,12 @@ def build_decode_chart() -> str:
     for i, (x, y) in enumerate(c1_pts):
         lines.append(f'  <circle cx="{x:.1f}" cy="{y:.1f}" r="4.0" fill="{AMBER}" stroke="{BG_DARK}" stroke-width="1.4" />')
         dy = -9 if rows[i][2] > 270 else 15
-        lines.append(f'  <text x="{x:.1f}" y="{y + dy:.1f}" text-anchor="middle" fill="{AMBER}" font-size="10.2" font-weight="700">{rows[i][2]:.1f}</text>')
+        lines.append(f'  <text x="{x:.1f}" y="{y + dy:.1f}" text-anchor="middle" fill="{AMBER}" font-size="10.0" font-weight="700">{rows[i][2]:.1f}</text>')
     for x, y, val in cc1_pts:
         lines.append(f'  <polygon points="{x:.1f},{y - 4.2:.1f} {x + 4.2:.1f},{y:.1f} {x:.1f},{y + 4.2:.1f} {x - 4.2:.1f},{y:.1f}" fill="{ORANGE}" stroke="{BG_DARK}" stroke-width="1.2" />')
-        lines.append(f'  <text x="{x:.1f}" y="{y + 15:.1f}" text-anchor="middle" fill="{ORANGE}" font-size="9.6" font-weight="600">{val:.1f}</text>')
+        lines.append(f'  <text x="{x:.1f}" y="{y + 15:.1f}" text-anchor="middle" fill="{ORANGE}" font-size="9.4" font-weight="600">{val:.1f}</text>')
 
+    lines.extend(svg_footer_strip(W, 748))
     lines.append("</svg>")
     return "\n".join(lines) + "\n"
 
@@ -265,36 +311,36 @@ def build_prefill_startup_chart() -> str:
         load_s = d["models"]["data"][0].get("load_seconds", 0.0)
         pp_rows.append((label, p, load_s))
 
-    W, H = 1440, 620
+    W, H = 1440, 652
     lx0, lx1 = 84, 932
     rx0, rx1 = 964, 1412
     ptop, pbot = 116, 536
 
     p250_max = max((r[1][250000][0] for r in pp_rows if 250000 in r[1]), default=0.0)
     p250_warm_min = min((r[1][250000][1] for r in pp_rows if 250000 in r[1]), default=0.0)
-    badge_top = f"250K Cold Prefill Peak: {p250_max:,.1f} tok/s (v2.0.0 Rust: +2.9% · v3.0.0 Final: +5.1% Smart)"
-    badge_bot = f"250K Warm Cache TTFT: {p250_warm_min:.3f} s · GBNF 248K Vocab: 94 ms → 80 ms → 64 ms"
+    badge_top = f"250K Cold Peak: {p250_max:,.1f} tok/s (v2.0.0: +2.9% · v3.0.0: +5.1% Smart) · v3.1.0*: pending"
+    badge_bot = f"250K Warm TTFT: {p250_warm_min:.3f} s · GBNF 248K: 94 → 80 → 64 ms · kMaxMasks=4096"
     lines = svg_header(
         W,
         H,
-        "Prefill Throughput (4K–250K) & Latency Progression",
-        "Left: Cold prefill tok/s across context lengths (higher ↑) · Right: 250K warm cache TTFT & 248K GBNF vocab build latency (lower ↓)",
+        "Prefill Throughput (4K–250K) & Latency Progression — v1.0.0 → v3.1.0*",
+        "Left: Cold prefill tok/s across context lengths (higher ↑) · Right: 250K warm TTFT & 248K GBNF index (lower ↓ · *v3.1.0 pending)",
         badge_top,
         badge_bot,
     )
 
     lines.append(f'  <rect x="{lx0}" y="76" width="{lx1 - lx0}" height="476" rx="8" fill="{PANEL}" stroke="{BORDER}" />')
     lines.append(f'  <rect x="{rx0}" y="76" width="{rx1 - rx0}" height="476" rx="8" fill="{PANEL}" stroke="{BORDER}" />')
-    lines.append(f'  <text x="{lx0 + 14}" y="98" fill="{TEXT2}" font-size="12.8" font-weight="700">Cold Prefill Throughput by Release (tok/s · higher is better ↑)</text>')
-    lines.append(f'  <text x="{rx0 + 14}" y="98" fill="{TEXT2}" font-size="12.8" font-weight="700">Latency: 250K Warm TTFT (s) &amp; 248K GBNF (ms ↓)</text>')
+    lines.append(f'  <text x="{lx0 + 14}" y="98" fill="{TEXT2}" font-size="12.6" font-weight="700">Cold Prefill Throughput by Release (tok/s · higher is better ↑)</text>')
+    lines.append(f'  <text x="{rx0 + 14}" y="98" fill="{TEXT2}" font-size="12.6" font-weight="700">Latency: 250K Warm TTFT (s) &amp; 248K GBNF (ms ↓)</text>')
 
     # Left Legend
     lines.extend([
-        f'  <rect x="466" y="81" width="452" height="24" rx="5" fill="{BG_DARK}" fill-opacity="0.92" stroke="{BORDER}" />',
-        f'  <circle cx="484" cy="93" r="3.6" fill="{CYAN}" /><text x="494" y="97" fill="{TEXT2}" font-size="10.4">16K cold</text>',
-        f'  <circle cx="578" cy="93" r="3.6" fill="{TEAL}" /><text x="588" y="97" fill="{TEXT2}" font-size="10.4">64K cold</text>',
-        f'  <circle cx="672" cy="93" r="3.6" fill="{AMBER}" /><text x="682" y="97" fill="{TEXT2}" font-size="10.4">250K cold</text>',
-        f'  <circle cx="776" cy="93" r="3.6" fill="{VIOLET}" /><text x="786" y="97" fill="{TEXT2}" font-size="10.4">4K cold</text>',
+        f'  <rect x="520" y="81" width="398" height="24" rx="5" fill="{BG_DARK}" fill-opacity="0.92" stroke="{BORDER}" />',
+        f'  <circle cx="538" cy="93" r="3.6" fill="{CYAN}" /><text x="548" y="97" fill="{TEXT2}" font-size="10.2">16K cold</text>',
+        f'  <circle cx="626" cy="93" r="3.6" fill="{TEAL}" /><text x="636" y="97" fill="{TEXT2}" font-size="10.2">64K cold</text>',
+        f'  <circle cx="714" cy="93" r="3.6" fill="{AMBER}" /><text x="724" y="97" fill="{TEXT2}" font-size="10.2">250K cold</text>',
+        f'  <circle cx="808" cy="93" r="3.6" fill="{VIOLET}" /><text x="818" y="97" fill="{TEXT2}" font-size="10.2">4K cold</text>',
     ])
 
     pp_min, pp_max = 9500, 12800
@@ -305,30 +351,48 @@ def build_prefill_startup_chart() -> str:
     lines.append(f'  <text x="24" y="{(ptop + pbot)/2:.1f}" transform="rotate(-90 24 {(ptop + pbot)/2:.1f})" text-anchor="middle" fill="{MUTED}" font-size="11.8" font-weight="600">Effective Prefill Rate (tok/s ↑)</text>')
 
     n = len(pp_rows)
-    xs = [lx0 + 48 + (lx1 - lx0 - 96) * i / max(1, n - 1) for i in range(n)]
+    n_slots = n + 1
+    all_xs = [lx0 + 44 + (lx1 - lx0 - 88) * i / max(1, n_slots - 1) for i in range(n_slots)]
+    xs = all_xs[:n]
+    pending_x = all_xs[n]
+
     for i, (label, _, _) in enumerate(pp_rows):
         lines.append(f'  <line x1="{xs[i]:.1f}" y1="{ptop}" x2="{xs[i]:.1f}" y2="{pbot}" stroke="#1c2128" stroke-width="1" />')
-        lines.append(f'  <text x="{xs[i]:.1f}" y="574" text-anchor="middle" fill="{TEXT}" font-size="10.0" font-weight="700">{escape(label)}</text>')
+        lines.append(f'  <text x="{xs[i]:.1f}" y="574" text-anchor="middle" fill="{TEXT}" font-size="9.2" font-weight="700">{escape(label)}</text>')
+
+    pend_w = 66
+    pend_x0 = pending_x - pend_w / 2
+    lines.append(f'  <rect x="{pend_x0:.1f}" y="{ptop}" width="{pend_w}" height="{pbot - ptop}" rx="4" fill="{AMBER}" fill-opacity="0.06" stroke="{AMBER}" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4,4" />')
+    lines.append(f'  <text x="{pending_x:.1f}" y="{(ptop + pbot)/2 - 4:.1f}" text-anchor="middle" fill="{AMBER}" font-size="9.6" font-weight="700">Track-4</text>')
+    lines.append(f'  <text x="{pending_x:.1f}" y="{(ptop + pbot)/2 + 10:.1f}" text-anchor="middle" fill="{MUTED}" font-size="8.8">pending</text>')
+    lines.append(f'  <text x="{pending_x:.1f}" y="574" text-anchor="middle" fill="{AMBER}" font-size="9.4" font-weight="700">v3.1.0*</text>')
 
     smart_idx = next((idx for idx, r in enumerate(pp_rows) if r[0] == "v2.0.0 Smart"), None)
     if smart_idx is not None and smart_idx > 0:
         rx = 0.5 * (xs[smart_idx - 1] + xs[smart_idx])
-        lines.append(f'  <line x1="{rx:.1f}" y1="{ptop + 4}" x2="{rx:.1f}" y2="{pbot}" stroke="#f43f5e" stroke-width="1.8" stroke-dasharray="5,4" />')
+        lines.append(f'  <line x1="{rx:.1f}" y1="{ptop + 4}" x2="{rx:.1f}" y2="{pbot}" stroke="{ROSE}" stroke-width="1.8" stroke-dasharray="5,4" />')
         box_w = 248
-        box_x = min(max(lx0 + 8, rx - box_w / 2), lx1 - box_w - 8)
-        lines.append(f'  <rect x="{box_x:.1f}" y="{pbot - 42}" width="{box_w}" height="34" rx="6" fill="{BG_DARK}" fill-opacity="0.94" stroke="#f43f5e" stroke-width="1.2" />')
+        box_x = min(max(lx0 + 8, rx - box_w / 2), pend_x0 - box_w - 6)
+        lines.append(f'  <rect x="{box_x:.1f}" y="{pbot - 42}" width="{box_w}" height="34" rx="6" fill="{BG_DARK}" fill-opacity="0.94" stroke="{ROSE}" stroke-width="1.2" />')
         lines.append(f'  <text x="{box_x + box_w/2:.1f}" y="{pbot - 28}" text-anchor="middle" fill="#fda4af" font-size="9.6" font-weight="700">▲ Reasoning &amp; Anti-Loop Change</text>')
         lines.append(f'  <text x="{box_x + box_w/2:.1f}" y="{pbot - 15}" text-anchor="middle" fill="{TEXT2}" font-size="8.4">tp-wire: exact · xhigh · DRY 0.5@1.75 · budget 12K</text>')
 
     for tok, col, label_off, dashed in ((16384, CYAN, -9, False), (65536, TEAL, 14, False), (250000, AMBER, -10, False), (4096, VIOLET, 14, True)):
-        pts = [(xs[i], y_map(r[1][tok][0], pp_min, pp_max, ptop, pbot), r[1][tok][0]) for i, r in enumerate(pp_rows) if tok in r[1]]
+        pts = [(i, xs[i], y_map(r[1][tok][0], pp_min, pp_max, ptop, pbot), r[1][tok][0]) for i, r in enumerate(pp_rows) if tok in r[1]]
         if len(pts) >= 2:
             dstr = ' stroke-dasharray="5,3"' if dashed else ""
-            lines.append(f'  <polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x,y,_ in pts)}" fill="none" stroke="{col}" stroke-width="2.3"{dstr} />')
-        for idx, (x, y, val) in enumerate(pts):
+            lines.append(f'  <polyline points="{" ".join(f"{x:.1f},{y:.1f}" for _,x,y,_ in pts)}" fill="none" stroke="{col}" stroke-width="2.3"{dstr} />')
+        for idx, (ri, x, y, val) in enumerate(pts):
             lines.append(f'  <circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="{col}" stroke="{BG_DARK}" stroke-width="1.2" />')
             if idx in (0, len(pts) - 1) or tok == 250000:
-                lines.append(f'  <text x="{x:.1f}" y="{y + label_off:.1f}" text-anchor="middle" fill="{col}" font-size="9.4" font-weight="700">{val/1000:.2f}k</text>')
+                dy = label_off
+                if idx == len(pts) - 1 and tok == 16384:
+                    dy = 15
+                elif idx == len(pts) - 1 and tok == 65536:
+                    dy = -10
+                elif tok == 250000 and pp_rows[ri][0] in ("v1.1.0 OFF", "v1.2.0 NT=0"):
+                    dy = 16
+                lines.append(f'  <text x="{x:.1f}" y="{y + dy:.1f}" text-anchor="middle" fill="{col}" font-size="9.2" font-weight="700">{val/1000:.2f}k</text>')
 
     # Right panel: Latency bars (lower is better)
     lat_items = [
@@ -348,17 +412,24 @@ def build_prefill_startup_chart() -> str:
         lat_items.insert(4, ("250K Warm TTFT (v3.0.0 Final)", round(sw3 * 1000), "#38bdf8", f"{sw3:.3f} s"))
 
     bar_y0 = 128
-    bar_gap = 51
+    bar_gap = 47
     max_ms = max(item[1] for item in lat_items) * 1.18
+    track_w = rx1 - rx0 - 40
     for idx, (name, ms_val, col, txt) in enumerate(lat_items):
         yy = bar_y0 + idx * bar_gap
-        bw = (rx1 - rx0 - 52) * (ms_val / max_ms)
-        lines.append(f'  <text x="{rx0 + 20}" y="{yy - 7}" fill="{TEXT2}" font-size="10.6" font-weight="600">{escape(name)}</text>')
-        lines.append(f'  <rect x="{rx0 + 20}" y="{yy}" width="{rx1 - rx0 - 40}" height="21" rx="5" fill="{BG_DARK}" stroke="{BORDER}" stroke-width="0.8" />')
-        lines.append(f'  <rect x="{rx0 + 20}" y="{yy}" width="{bw:.1f}" height="21" rx="5" fill="{col}" fill-opacity="0.85" />')
-        lines.append(f'  <text x="{rx0 + 28 + bw:.1f}" y="{yy + 14.5}" fill="{TEXT}" font-size="10.4" font-weight="700">{escape(txt)}</text>')
+        bw = (track_w - 12) * (ms_val / max_ms)
+        lines.append(f'  <text x="{rx0 + 20}" y="{yy - 7}" fill="{TEXT2}" font-size="10.4" font-weight="600">{escape(name)}</text>')
+        lines.append(f'  <rect x="{rx0 + 20}" y="{yy}" width="{track_w}" height="20" rx="5" fill="{BG_DARK}" stroke="{BORDER}" stroke-width="0.8" />')
+        lines.append(f'  <rect x="{rx0 + 20}" y="{yy}" width="{bw:.1f}" height="20" rx="5" fill="{col}" fill-opacity="0.85" />')
+        lines.append(f'  <text x="{rx0 + 28 + bw:.1f}" y="{yy + 14.0}" fill="{TEXT}" font-size="10.2" font-weight="700">{escape(txt)}</text>')
 
-    lines.append(f'  <text x="{(rx0 + rx1)//2}" y="574" text-anchor="middle" fill="{MUTED}" font-size="10.4">Lower is better ↓ (measured on dual Xeon 8160 + dual R9700)</text>')
+    note_y = bar_y0 + len(lat_items) * bar_gap + 2
+    lines.append(f'  <rect x="{rx0 + 20}" y="{note_y}" width="{track_w}" height="32" rx="5" fill="{BG_DARK}" stroke="{AMBER}" stroke-opacity="0.5" stroke-dasharray="4,3" />')
+    lines.append(f'  <text x="{(rx0 + rx1)/2:.1f}" y="{note_y + 13}" text-anchor="middle" fill="{AMBER}" font-size="9.6" font-weight="700">v3.1.0* Cache Backports (Track-4 pending)</text>')
+    lines.append(f'  <text x="{(rx0 + rx1)/2:.1f}" y="{note_y + 25}" text-anchor="middle" fill="{MUTED}" font-size="8.6">kMaxMasks=4096 · O(1) SchemaCache · DecodeCache · SHA-256 VisionCache</text>')
+
+    lines.append(f'  <text x="{(rx0 + rx1)//2}" y="574" text-anchor="middle" fill="{MUTED}" font-size="10.2">Lower is better ↓ (dual Xeon 8160 + dual R9700)</text>')
+    lines.extend(svg_footer_strip(W, 604))
     lines.append("</svg>")
     return "\n".join(lines) + "\n"
 
@@ -377,19 +448,19 @@ def build_cpu_rust_chart() -> str:
         ("Chat Template Apply (361 msgs)", 1.0, c0["chat_apply_361_ms"] / c1["chat_apply_361_ms"], c0["chat_apply_361_ms"] / c2["chat_apply_361_ms"], f"{c2['chat_apply_361_ms']:.1f} ms (1.04x)"),
     ]
 
-    W, H = 1440, 620
+    W, H = 1440, 652
     px0, px1 = 84, 1412
     lines = svg_header(
         W,
         H,
-        "Host C++ → Rust Rewrite Speedups (`v1.2.0` → `v2.0.0` Pass 1 & Pass 2)",
-        "13 Rust workspace crates + rad-ffi (176/176 Cargo tests, 0 ISA violations) normalized to v1.2.0 C++ = 1.00x (higher is better ↑)",
+        "Host C++ → Rust Rewrite Speedups (v1.2.0 → v2.0.0 Pass 1 & 2 · v3.1.0* Host Status)",
+        "v2.0.0 (13 crates + rad-ffi, 176/176) vs v1.2.0 C++ = 1.00x (higher ↑) · v3.1.0*: 15 crates, 222/222 Rust, 10/10 CTest",
         "Pass 2 Winners: Prefix Hash 2.26x · Lanczos 1.93x · BPE 1.42x · GBNF 248K 1.18x",
-        "Zero global -C target-cpu=native · AVX-512 runtime dispatch + Muła base64 LUT + zero-alloc NFC",
+        "v3.1.0* (26c42c0a): 222/222 Rust · 10/10 CTest · Track-4 GPU pending",
     )
 
-    lines.append(f'  <rect x="{px0}" y="76" width="{px1 - px0}" height="500" rx="8" fill="{PANEL}" stroke="{BORDER}" />')
-    lines.append(f'  <text x="{px0 + 14}" y="98" fill="{TEXT2}" font-size="12.8" font-weight="700">Relative Speedup Over v1.2.0 Host C++ Baseline (1.00x = baseline · higher is better ↑)</text>')
+    lines.append(f'  <rect x="{px0}" y="76" width="{px1 - px0}" height="504" rx="8" fill="{PANEL}" stroke="{BORDER}" />')
+    lines.append(f'  <text x="{px0 + 14}" y="98" fill="{TEXT2}" font-size="12.6" font-weight="700">Relative Speedup Over v1.2.0 Host C++ Baseline (1.00x = baseline · higher is better ↑)</text>')
     lines.extend([
         f'  <rect x="920" y="81" width="480" height="24" rx="5" fill="{BG_DARK}" fill-opacity="0.92" stroke="{BORDER}" />',
         f'  <rect x="936" y="87" width="14" height="12" rx="2" fill="{MUTED2}" /><text x="956" y="97" fill="{TEXT2}" font-size="10.4">v1.2.0 C++ (1.00x)</text>',
@@ -420,6 +491,7 @@ def build_cpu_rust_chart() -> str:
         end_w = (bar_x1 - bar_x0) * (v2 / max_x)
         lines.append(f'  <text x="{bar_x0 + end_w + 10:.1f}" y="{ry + 33}" fill="{CYAN}" font-size="10.8" font-weight="700">{escape(note)}</text>')
 
+    lines.extend(svg_footer_strip(W, 604))
     lines.append("</svg>")
     return "\n".join(lines) + "\n"
 
