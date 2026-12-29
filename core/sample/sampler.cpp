@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 
 namespace rad {
@@ -100,6 +101,22 @@ static RadOperand opd_none() {
 
 static int64_t rows_for(const SamplerConfig& c) {
     return rad_rust_sampler_rows_for(c.max_seqs, c.max_spec, c.max_tok);
+}
+
+void Sampler::attach_vocab(const VocabView* v) {
+    vocab_ = v;
+    think_boundary_.clear();
+    if (!v) return;
+    const int32_t nv = v->n_tokens();
+    if (nv <= 0) return;
+    think_boundary_.resize((size_t)nv, 0);
+    for (int32_t id = 0; id < nv; ++id) {
+        const std::string& p = v->token_piece(id);
+        if (!p.empty() &&
+            rad_rust_sampler_is_think_boundary_piece(
+                reinterpret_cast<const uint8_t*>(p.data()), p.size()))
+            think_boundary_[(size_t)id] = 1;
+    }
 }
 
 /* ================================================================== declare */
@@ -527,6 +544,11 @@ int Sampler::begin_request(uint64_t req_id, const SamplingParams& sp, std::strin
     }
 
     st.think.start(sp.reasoning);
+    st.think_start_out = sp.reasoning.starts_open ? 0 : -1;
+    st.dry_floor = 0;
+    st.track_think = sp.reasoning.known();
+    st.reasoning = sp.reasoning;
+    st.accept_think.start(sp.reasoning);
     seqs_[req_id] = std::move(st);
     return RAD_OK;
 }
@@ -543,12 +565,18 @@ std::vector<uint64_t> Sampler::take_failed() {
 int Sampler::accept_token(uint64_t req_id, int32_t token) {
     auto it = seqs_.find(req_id);
     if (it == seqs_.end()) return RAD_OK;      /* no grammar, nothing to advance */
+    bool allow_trigger = true;
+    if (it->second.track_think) {
+        allow_trigger = !it->second.accept_think.inside();
+        it->second.accept_think.push(it->second.reasoning, token);
+    }
     if (!it->second.grammar) return RAD_OK;
     /* Timed at Debug, like build_step: runs once per accepted token per rank on the step thread,
      * so it is wall time on every constrained token. */
-    if ((int)log_level() < (int)Log::Debug) return it->second.grammar->accept_token(token);
+    if ((int)log_level() < (int)Log::Debug)
+        return it->second.grammar->accept_token(token, allow_trigger);
     const auto t0 = std::chrono::steady_clock::now();
-    const int s = it->second.grammar->accept_token(token);
+    const int s = it->second.grammar->accept_token(token, allow_trigger);
     accept_us_ += std::chrono::duration<double, std::micro>(
                       std::chrono::steady_clock::now() - t0).count();
     if (++accept_n_ == 256) {
@@ -588,11 +616,20 @@ int Sampler::set_mtp_couple(uint64_t req_id, const RadMtpCoupleState* states, in
     return RAD_OK;
 }
 
+static float read_think_max_frac() {
+    const char* ev = std::getenv("RADIANCE_THINK_MAX_FRAC");
+    if (!ev || !*ev) return 0.0f;
+    char* endp = nullptr;
+    const float v = std::strtof(ev, &endp);
+    return (endp != ev && v > 0.0f) ? v : 0.0f;
+}
+
 int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
     if (!declared_) return RAD_E_STATE;
 
     const auto t_build = std::chrono::steady_clock::now();
     const int64_t cap = rows_for(cfg_);
+    const float think_max_frac = read_think_max_frac();
     n_seq_ = 0;
     any_brk_ = false;
     any_late_ = false;
@@ -653,17 +690,41 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
 
         /* The reasoning budget is walked over the window like the grammar: position k is
          * judged by the committed reply plus drafts 0..k-1. */
-        const bool budget = st && sp.thinking_budget >= 0 && sp.reasoning.known();
+        const int32_t eff_think_budget =
+            effective_thinking_budget(sp.thinking_budget, r->max_tokens, think_max_frac);
+        const bool budget = st && eff_think_budget >= 0 && sp.reasoning.known();
+        const bool track_think = st && sp.reasoning.known();
+        const bool dry_gen_only         = rad_rust_sampler_dry_gen_only();
+        const bool dry_reset_think      = rad_rust_sampler_dry_reset_on_think_close();
+        const bool dry_skip_constrained = rad_rust_sampler_dry_skip_constrained();
+        const bool dry_skip_think       = rad_rust_sampler_dry_skip_think();
+        const bool pen_skip_think       = rad_rust_sampler_pen_skip_think();
         ReasoningCount think;
-        if (budget) {
+        if (track_think) {
             if (st->think_seen > (size_t)n_out) {
                 st->think.start(sp.reasoning);
                 st->think_seen = 0;
+                st->think_start_out = sp.reasoning.starts_open ? 0 : -1;
+                st->dry_floor = 0;
             }
-            for (; st->think_seen < (size_t)n_out; ++st->think_seen)
+            for (; st->think_seen < (size_t)n_out; ++st->think_seen) {
+                const auto prev_st = st->think.st;
                 st->think.push(sp.reasoning, r->output[st->think_seen]);
+                if (prev_st == ReasoningCount::Lead && st->think.st == ReasoningCount::Think) {
+                    st->think_start_out = (int64_t)st->think_seen + 1;
+                } else if (prev_st == ReasoningCount::Think &&
+                           st->think.st == ReasoningCount::Done && dry_reset_think) {
+                    st->dry_floor = n_prompt + (int64_t)st->think_seen + 1;
+                }
+            }
             think = st->think;
         }
+        const bool think_frozen =
+            track_think && think.inside() && st->think_start_out >= 0 && n_out > st->think_start_out &&
+            rad_rust_sampler_think_freeze(r->output.data() + st->think_start_out,
+                                          n_out - st->think_start_out);
+        const bool walk_think =
+            budget || think_frozen || ((dry_skip_think || pen_skip_think || gr) && track_think);
         const ReasoningCount think0 = think;
         /* --draft-verify block: the chain rows bound from round 1 on, consecutively, are one block
          * (abi/rad_mtp_block.h); each carries the block's length in `blk` so the verify's round-1
@@ -677,19 +738,27 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
             const int64_t row = n_seq_++;
             rad_rust_sampler_build_ancestors(
                 k, r->draft, tpar, anc, &dk, trav_ ? (trav_stage_ + 2 * row) : nullptr, row);
-            if (walk && k > 0 && !dead && gr->accept_token(r->draft[k - 1]) < 0) dead = true;
+            const ReasoningCount think_prev = think;
+            if (walk && k > 0 && !dead) {
+                const bool allow_trig = !track_think || !think_prev.inside();
+                if (gr->accept_token(r->draft[k - 1], allow_trig) < 0) dead = true;
+            }
             bool row_dead = false;   /* a tree row whose path the grammar refuses */
             bool pushed   = false;
             if (walk_tree && dk > 0) {
                 RAD_TRY(gr->push_state());
                 pushed = true;
-                for (int32_t t = 0; t < dk && !row_dead; ++t)
-                    row_dead = gr->accept_token(anc[t]) < 0;
+                ReasoningCount tt = think0;
+                for (int32_t t = 0; t < dk && !row_dead; ++t) {
+                    const bool allow_trig = !track_think || !tt.inside();
+                    if (walk_think) tt.push(sp.reasoning, anc[t]);
+                    row_dead = gr->accept_token(anc[t], allow_trig) < 0;
+                }
             }
-            if (budget && tpar) {
+            if (walk_think && tpar) {
                 think = think0;
                 for (int32_t t = 0; t < dk; ++t) think.push(sp.reasoning, anc[t]);
-            } else if (budget && k > 0) {
+            } else if (walk_think && k > 0) {
                 think.push(sp.reasoning, r->draft[k - 1]);
             }
             if (couple_) {
@@ -751,8 +820,12 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
             sr.n_probs            = sp.n_probs;
             sr.greedy             = sp.greedy();
             sr.temp_last          = sp.temp_last;
-            sr.pen                = pen;
-            sr.dry                = dry;
+            const bool constrained_row   = gr && !dead && !row_dead && gr->constrains();
+            const bool clean_constrained = constrained_row && dry_skip_constrained;
+            const bool skip_dry_think    = dry_skip_think && track_think && think.inside();
+            const bool skip_pen_think    = pen_skip_think && track_think && think.inside();
+            sr.pen                = pen && !clean_constrained && !skip_pen_think;
+            sr.dry                = dry && !clean_constrained && !skip_dry_think;
             sr.ngram              = ngram;
             sr.prompt             = r->prompt.data();
             sr.n_prompt           = n_prompt;
@@ -765,6 +838,7 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
             sr.brk_singles_len    = brk ? brk->singles.size() : 0;
             sr.rep_limit_cb       = cb_dry_rep_limit;
             sr.is_single_cb       = cb_dry_is_single;
+            sr.dry_floor          = std::max<int64_t>(dry_gen_only ? n_prompt : 0, st ? st->dry_floor : 0);
 
             RadRustSamplerStageRowOut sro{};
             rad_rust_sampler_stage_row(
@@ -782,7 +856,7 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
             any_ngram_wl_ |= sro.any_ngram_wl;
             const bool want_lp = sp.n_probs >= 0;
 
-            if (gr && !dead && !row_dead && gr->constrains()) {
+            if (constrained_row) {
                 uint32_t* dst = mask_stage_ + row * mask_words_;
                 int s;
                 /* Mask cost, reported at Debug per 256 masks (mean and worst). It runs on the
@@ -850,7 +924,18 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
             }
             if (pushed) RAD_TRY(gr->rollback());   /* back to the committed state for the next row */
 
-            if (budget && think.inside() && think.body >= sp.thinking_budget)
+            const int32_t prev_tok =
+                k == 0 ? (n_out > 0 ? r->output[(size_t)(n_out - 1)] : -1)
+                       : (tpar ? (dk > 0 ? anc[dk - 1] : -1) : r->draft[k - 1]);
+            const float soft_frac = rad_rust_sampler_think_soft_close_frac();
+            const bool soft_close =
+                budget && think.inside() && soft_frac > 0.0f && eff_think_budget > 0 &&
+                think.body >= (int64_t)((double)eff_think_budget * (double)soft_frac) &&
+                prev_tok >= 0 && (size_t)prev_tok < think_boundary_.size() &&
+                think_boundary_[(size_t)prev_tok] != 0;
+            if (((budget && think.inside() && think.body >= eff_think_budget) ||
+                 soft_close || (think_frozen && think.inside())) &&
+                sp.reasoning.close >= 0)
                 force_close(p, row, sp.reasoning.close);
             if (!sp.suppress_tokens.empty()) suppress(p, row, sp.suppress_tokens);
 

@@ -65,6 +65,7 @@ class Kld;
 class StallWatch;
 namespace gen { class Driver; class AudioDriver; class VideoDriver; class ShapeDriver; struct IPassDriver; }
 namespace server { class Sink; class Front; class Server; }
+namespace ds41vision { class Cache; }
 struct TierPump;
 struct TierJob;
 struct StepSlot;
@@ -771,6 +772,7 @@ private:
     bool                          quiet_done_ = false;
     void                          quiet_service();
     std::atomic<bool>             serving_{false};
+    std::shared_ptr<ds41vision::Cache> vision_cache_;
     int  fail_loop(int st);
 
     /* This step's scored rows (Request::token_scores): a logits row and the result it fills.

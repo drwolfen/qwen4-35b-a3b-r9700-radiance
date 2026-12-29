@@ -171,6 +171,7 @@ set(RAD_TEST_CPU_BUDGET_device_test 30)  # on a card, the paging and remap cases
 set(RAD_TEST_CPU_BUDGET_deepseek41_test 10)  # DeepSeek-V4.1's caches declared at bf16 and fp8, one and three ranks
 set(RAD_TEST_CPU_BUDGET_glm5next_test 20)  # GLM-5.3-Flash's graphs and op schemas: ~4.8 s built by GCC 16, ~10.1 s by GCC 14 (the image's Ubuntu)
 set(RAD_TEST_CPU_BUDGET_museglimmer_test 10)  # Muse Glimmer's trunk and tower graphs and steps: ~2 s built by GCC 14
+set(RAD_TEST_CPU_BUDGET_gbnf_test 25)         # sharded GBNF oracle + large grammar compile checks under parallel ctest load
 
 # Binaries whose OpenMP team is busy for most of their run, so a parallel ctest counts them as a
 # team's worth of slots rather than one.
@@ -602,6 +603,9 @@ if(TARGET spechub)
   # sample_test's coupling case declares a Sampler with draft_coupling set and needs the verify
   # op the spechub plugin carries (its host row); it skips when the library is absent.
   add_dependencies(sample_test spechub)
+endif()
+if(TARGET libref AND TARGET sample_test)
+  add_dependencies(sample_test libref)
 endif()
 
 if(TARGET spark25_recipe_test)
@@ -1365,4 +1369,7 @@ endforeach()
 if(TARGET v20_signed_iqr_test AND EXISTS "${CMAKE_SOURCE_DIR}/libv20/v20_iqr.h")
   target_sources(v20_signed_iqr_test PRIVATE ${CMAKE_SOURCE_DIR}/libv20/v20_iqr_layout.cpp)
   target_include_directories(v20_signed_iqr_test PRIVATE ${CMAKE_SOURCE_DIR}/libv20)
+endif()
+if(TEST vision_cache_test)
+  set_property(TEST vision_cache_test APPEND PROPERTY ENVIRONMENT "RADIANCE_DS41_VISION_MIB=16")
 endif()
