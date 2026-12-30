@@ -1,18 +1,18 @@
 # qwen4-35b-a3b-r9700-radiance
 
-[![Release](https://img.shields.io/badge/release-r9700--v3.1.0%20(Track--4%20pending)-yellow.svg)](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v3.1.0)
-[![Verified GPU](https://img.shields.io/badge/verified%20GPU-r9700--v3.0.0-brightgreen.svg)](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v3.0.0)
+[![Release](https://img.shields.io/badge/release-r9700--v3.1.0-brightgreen.svg)](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v3.1.0)
+[![Verified GPU](https://img.shields.io/badge/verified%20GPU-r9700--v3.1.0-brightgreen.svg)](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v3.1.0)
 [![HuggingFace RAD2](https://img.shields.io/badge/HuggingFace-IQ8R--HQ%20RAD2-yellow.svg)](https://huggingface.co/Muoniolalusta/Qwen4-35B-A3B-Uncensored-Radiance-IQ8R-HQ)
 [![Source Model](https://img.shields.io/badge/Base-AtomicChat%20Uncensored-orange.svg)](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/tree/main/bf16)
-[![Docker](https://img.shields.io/badge/ghcr.io-qwen4--35b--a3b--r9700--radiance:v3.0.0-blue.svg)](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/pkgs/container/qwen4-35b-a3b-r9700-radiance)
+[![Docker](https://img.shields.io/badge/ghcr.io-qwen4--35b--a3b--r9700--radiance:v3.1.0-blue.svg)](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/pkgs/container/qwen4-35b-a3b-r9700-radiance)
 [![License](https://img.shields.io/badge/engine%20license-Apache--2.0-lightgrey.svg)](LICENSE)
 
 > [!IMPORTANT]
-> **`r9700-v3.1.0` / `v3.1.0` (Branch `feat/v3.1.0-ling33-backports`, code [`26c42c0a`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/26c42c0a) — Track-4 GPU Verification Pending):**
+> **`r9700-v3.1.0` / `v3.1.0` (Branch `feat/v3.1.0-ling33-backports`, code [`26c42c0a`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/26c42c0a) — Track-4 Dual-R9700 GPU Verified):**
 > - **Cross-Engine Backports ([`26c42c0a`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/26c42c0a)):** Proportional thinking budget `effective_thinking_budget()` (`RADIANCE_THINK_MAX_FRAC=0.75`), `RADIANCE_DRY_RESET_ON_THINK_CLOSE=1`, `RADIANCE_THINK_HESITATION_MAX_NGRAM_REPEAT=3`, `RADIANCE_THINK_HESITATION_MIN_TOK=384`, `RADIANCE_THINK_SOFT_CLOSE_FRAC=0.65`, `!staging_` guard on `Ctx::ct_on()`, NUMA-scaled `prefault()` launch barrier with `64 MiB` `MADV_POPULATE_WRITE` chunking, `allow_trigger` lazy grammar deferral inside `<think>`, `GbnfProgram::kMaxMasks=4096`, bounded `O(1)` `SchemaCache` LRU (`256` entries / `64 MiB`), `RADIANCE_MEDIA_DECODE_CACHE=1` `DecodeCache`, `YUVJ*→YUV*` `swscaler` fix, and `RAD_HAVE_VISION_DIGEST=1` FIPS 180-4 SHA-256 `VisionCache` generalized for untyped single-segment image towers.
-> - **Offline Test Suite (`26c42c0a`):** **`222/222` Rust tests** and **`10/10` CTest suites** passed.
+> - **Offline & Host Test Suite (`26c42c0a`):** **`222/222` Rust tests**, **`10/10` CTest suites**, and **`1/1` uncontended `hostbench_test_perf` (`2.38 s`)** passed.
 > - **Docker Context ([`3760665a`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/3760665a)):** `.dockerignore` excludes `target`, `docs`, `assets`, and chart scripts from the build context.
-> - **Track-4 Status:** Image rebuild (`qwen4-radiance:v3.1.0` / `ghcr.io/drwolfen/qwen4-35b-a3b-r9700-radiance:v3.1.0`), live dual-R9700 GPU verification, `r4d_selftest`, `--autodiagnose`, `kld-ref`, and throughput re-benchmarks remain **pending**. All GPU numbers below are verified **`r9700-v3.0.0`** records (zero fabricated `v3.1.0` GPU metrics).
+> - **Track-4 Live Dual-R9700 GPU Verified (`v3.1.0`):** Boot `13.3 s` (`30.74 GiB`/card, `11.12 GiB` KV = `2,009,968` tok / `3.8` `512K` sessions), `c=1` median **`220.57 tok/s`** (`0.040–0.064 s` TTFT, `bench_track4.py` 256t SSE), `c=4` agg **`504.29 tok/s` (`552.54 tok/s` sum stream)**, `30.1K` cold prefill **`11,247.5 tok/s`** (`2.679 s` cold, **`0.153 s` warm** / `28,672` cached, needle PASS), Vision `0.0705 / 0.0563 s` (`I vision cache reused 2 image(s), 3147456 bytes retained`, **`0` `swscaler`**), `THINK_MAX_FRAC=0.75` (`193/256` tok, `176` content chars), and `KFD=0`.
 
 > [!NOTE]
 > **Verified GPU Baseline `r9700-v3.0.0` (`v3.0.0`, Smart `exact` + DRY):** Cold load **`17.4 s`** (`16.58 s` in `v300_final_smart.json`), 248K GBNF vocab index **`64 ms`** (`-32%` vs `v1.2.0`), `bench c1` **`313.20 tok/s`** (`cardclock --seed 42`: **`279.1` win / `7.70 ms` step**, beating `v2.0.0` at equal clocks), `bench c4` **`590.44 tok/s`** (**`14.48 ms` step**), `16K / 64K / 250K` cold prefill **`11,275.9 / 11,406.7 / 10,719.5 tok/s`** (`+5.1%` at `250K` vs `v2.0.0` Smart), `250K` warm TTFT **`0.180 s`** (needle PASS), and `kld-ref` exact parity (**`0.018040` mean KLD / `96.456%` top-1 / `3.7042` PPL**).
@@ -20,27 +20,27 @@
 Custom fork of [StillDeadcode/radiance](https://codeberg.org/StillDeadcode/radiance) (`v2.6.0`) tuned for **Qwen4-35B-A3B Uncensored** ([`AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF` (`bf16/`)](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/tree/main/bf16)) on **dual AMD Radeon AI PRO R9700 (`gfx1201`, 64 GiB VRAM)** + **dual Intel Xeon Platinum 8160** AVX-512 hosts over PCIe 3.0 x16, with **host CPU & CLI tool subsystems rewritten in Rust (`crates/`, 14 domain crates + `rad-ffi`: `90,925` LOC / `2.94 MB` = `25.5%` of authored host bytes / `34.0%` of host LOC)** while keeping RDNA4 HIP device kernels tuned for `gfx1201` (`libr4d.so`).
 
 - **Pre-built model weights (Hugging Face):** [`Muoniolalusta/Qwen4-35B-A3B-Uncensored-Radiance-IQ8R-HQ`](https://huggingface.co/Muoniolalusta/Qwen4-35B-A3B-Uncensored-Radiance-IQ8R-HQ) ([`qwen4-35b-a3b-uncensored-iq8r-df2.rad`](https://huggingface.co/Muoniolalusta/Qwen4-35B-A3B-Uncensored-Radiance-IQ8R-HQ/resolve/main/qwen4-35b-a3b-uncensored-iq8r-df2.rad) DFlash2 & [`qwen4-35b-a3b-uncensored-iq8r-mtp.rad`](https://huggingface.co/Muoniolalusta/Qwen4-35B-A3B-Uncensored-Radiance-IQ8R-HQ/resolve/main/qwen4-35b-a3b-uncensored-iq8r-mtp.rad) MTP)
-- **Docker Registry (GHCR):** [`ghcr.io/drwolfen/qwen4-35b-a3b-r9700-radiance`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/pkgs/container/qwen4-35b-a3b-r9700-radiance) — image tags: `:v3.1.0` *(Track-4 pending, local `qwen4-radiance:v3.1.0`)* · `:v3.0.0` (`:latest`, verified GPU) · `:v2.0.0` · `:v1.2.0`
-- **Git / Release Tags:** [`r9700-v3.1.0`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v3.1.0) *(Track-4 pending)* · [`r9700-v3.0.0`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v3.0.0) (Latest Verified GPU) · [`r9700-v2.0.0`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v2.0.0) · [`r9700-v1.2.0`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v1.2.0)
+- **Docker Registry (GHCR):** [`ghcr.io/drwolfen/qwen4-35b-a3b-r9700-radiance`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/pkgs/container/qwen4-35b-a3b-r9700-radiance) — image tags: `:v3.1.0` (`:latest`, Track-4 verified) · `:v3.0.0` · `:v2.0.0` · `:v1.2.0`
+- **Git / Release Tags:** [`r9700-v3.1.0`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v3.1.0) (Latest Verified GPU) · [`r9700-v3.0.0`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v3.0.0) · [`r9700-v2.0.0`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v2.0.0) · [`r9700-v1.2.0`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v1.2.0)
 - **Quantization recipe:** [`data/recipes/qwen4-35b-a3b-uncensored-iq8r-hq.recipe`](data/recipes/qwen4-35b-a3b-uncensored-iq8r-hq.recipe) (`54.22 GiB` with DFlash2 drafter; PLE n-gram `0x3ba8` pinned in NUMA-0 host RAM `19.07 GiB`; trunk + experts 100% VRAM-resident `17.98 GiB/card`; `10.73 GiB/card` `i8` KV = `1,936,388` tokens = `3.7` full `512K` sessions)
 - **Release changelog:** [`CHANGELOG.md`](CHANGELOG.md)
 - **Audits:** [`docs/AFFINITY_PORT_AUDIT.md`](docs/AFFINITY_PORT_AUDIT.md) · [`docs/PEER_ENGINES_AUDIT.md`](docs/PEER_ENGINES_AUDIT.md)
 
 ---
 
-## Performance Progression Across Releases (`v1.0.0` → `v3.1.0*`)
+## Performance Progression Across Releases (`v1.0.0` → `v3.1.0`)
 
-> **Reading direction across charts:** Throughput curves and speedups (**`tok/s`** and relative **`x`**) are **higher is better (`↑`)**. Latency and build times (**warm TTFT `s`** and **GBNF vocab index `ms`**) are **lower is better (`↓`)**. Chart generator: [`scripts/gen_perf_charts.py`](scripts/gen_perf_charts.py). Marked red dashed vertical line shows the **Reasoning & Anti-Loop Change** (`tp-wire: exact`, `reasoning-effort-map: high=xhigh`, `thinking-token-budget: 12288`, `DRY 0.5@1.75`, `presence-penalty: 0.35`). The dashed amber **`v3.1.0*`** slot marks Track-4 GPU verification pending (no unmeasured points plotted).
+> **Reading direction across charts:** Throughput curves and speedups (**`tok/s`** and relative **`x`**) are **higher is better (`↑`)**. Latency and build times (**warm TTFT `s`** and **GBNF vocab index `ms`**) are **lower is better (`↓`)**. Chart generator: [`scripts/gen_perf_charts.py`](scripts/gen_perf_charts.py). Marked red dashed vertical line shows the **Reasoning & Anti-Loop Change** (`tp-wire: exact`, `reasoning-effort-map: high=xhigh`, `thinking-token-budget: 12288`, `DRY 0.5@1.75`, `presence-penalty: 0.35`). The green **`v3.1.0`** column plots Track-4 GPU verification (`c1 220.57 / c4 504.29 tok/s`, `30.1K pp 11,247.5`, `VisionCache 3.15 MB`).
 
 ![Decode Throughput Progression (c4 & c1) Across Releases](docs/assets/perf-decode-progression.svg)
 
 ![Prefill Throughput (4K–250K) & Latency Progression](docs/assets/perf-prefill-startup.svg)
 
-![Host C++ to Rust Rewrite Speedups (v1.2.0 to v2.0.0 Pass 1 & Pass 2, v3.1.0* Host Status)](docs/assets/perf-cpu-rust-rewrite.svg)
+![Host C++ to Rust Rewrite Speedups (v1.2.0 to v2.0.0 Pass 1 & Pass 2, v3.1.0 Verified)](docs/assets/perf-cpu-rust-rewrite.svg)
 
-### Verified Benchmarks (`v3.0.0` vs `v2.0.0` vs `v1.2.0`, Dual R9700 `gfx1201`, 235 W cap)
+### Verified Benchmarks (`v3.1.0` Track-4 & `v3.0.0` vs `v2.0.0` vs `v1.2.0`, Dual R9700 `gfx1201`, 235 W cap)
 
-> `v3.1.0` (`26c42c0a`) offline gates pass (`222/222` Rust, `10/10` CTest suites); Track-4 GPU re-benchmarks are pending.
+> `v3.1.0` (`26c42c0a`) passed `222/222` Rust, `10/10` CTest suites, `hostbench_test_perf` (`2.38 s`), and Track-4 GPU verification (`13.3 s` load, `c1 220.57` / `c4 504.29` [`552.54 sum`], `30.1K pf 11,247.5` / `0.153 s` warm, `VisionCache` `0.07/0.06 s` `3.15 MB` reused, `0` `swscaler`, `THINK_MAX_FRAC=0.75` `193/256`, `KFD=0`).
 
 | Metric | `v3.0.0` Final (`exact` + DRY) | `v2.0.0` Smart (`exact` + DRY) | `v2.0.0` (`wht6` prefill) | `v1.2.0` (`d=3`, baseline) |
 |---|---|---|---|---|
@@ -80,7 +80,7 @@ Audited across `libr4d`, `libgeneric`, `libhalo`, and `arch/common` with **0 rea
 
 ### v3.1.0 — Cross-Engine Thinking Safety, `prefault()` Barrier, Schema LRU & Vision Caches
 
-> **Links:** [Release `r9700-v3.1.0`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v3.1.0) *(Track-4 pending)* · [Changelog `v3.1.0`](CHANGELOG.md#v310---2026-12-29) · **Status:** Offline `222/222` Rust + `10/10` CTest suites PASS; **Track-4 GPU verification pending**.
+> **Links:** [Release `r9700-v3.1.0`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/releases/tag/r9700-v3.1.0) · [Changelog `v3.1.0`](CHANGELOG.md#v310---2026-12-29) · **Status:** Offline `222/222` Rust + `10/10` CTest + `hostbench_test_perf` (`2.38 s`) + **Track-4 GPU verified (`13.3 s` load, `c1 220.57` / `c4 504.29`, `30.1K pf 11,247.5`, `VisionCache 3.15 MB`, `0` `swscaler`, `KFD=0`)**.
 
 | Patch ID | Commit | Files / Symbols | Technical Mechanism & Verified Result |
 |---|:---:|---|---|

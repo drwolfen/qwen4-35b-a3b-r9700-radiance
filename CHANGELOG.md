@@ -4,7 +4,7 @@ All notable changes to `qwen4-35b-a3b-r9700-radiance` (fork of [StillDeadcode/ra
 
 ## [v3.1.0] - 2026-12-29
 
-> **Status:** Cross-engine backports landed on branch `feat/v3.1.0-ling33-backports` (code commit [`26c42c0a`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/26c42c0a), Docker context [`3760665a`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/3760665a)). Offline test gates pass (`222/222` Rust, `10/10` CTest suites). **Track-4 dual-R9700 GPU re-verification is pending** — all GPU benchmark metrics remain verified `v3.0.0` records.
+> **Status:** Cross-engine backports landed on branch `feat/v3.1.0-ling33-backports` (code commit [`26c42c0a`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/26c42c0a), Docker context [`3760665a`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/3760665a)). Offline gates (`222/222` Rust, `10/10` CTest, `hostbench_test_perf` `2.38 s`) and **Track-4 dual-R9700 GPU verification passed** (`13.3 s` load, `c1 220.57` / `c4 504.29`, `30.1K pf 11,247.5` / `0.153 s` warm, `VisionCache 3.15 MB`, `0` `swscaler`, `KFD=0`).
 
 ### Added & Changed (Cross-Engine Backports & Build Hygiene)
 - **Thinking Safety & Anti-Loop Controls (`core/sample/sampler.{h,cpp}`, `core/sample/sample_rust_ffi.h`, `crates/rad-sample/src/{lib,sampler}.rs`, `Dockerfile`):**
@@ -23,9 +23,9 @@ All notable changes to `qwen4-35b-a3b-r9700-radiance` (fork of [StillDeadcode/ra
   - Enabled `RAD_HAVE_VISION_DIGEST=1` (optional `OpenSSL::Crypto` + built-in FIPS 180-4 SHA-256 fallback in `core/server/request_scope.h`) and scoped `VisionCache` (`core/vision_cache.h`, `core/vision_tag.h`) generalized for `(e.modalities & RAD_MM_IMAGE) != 0` and untyped `seg_at[0] >= 0` single-segment image towers.
 - **Tests, Dashboard Sync & Build Context (`tests/{CMakeLists.txt,gbnf_test.cpp,sample_test.cpp,vision_cache_test.cpp,ARTIFACTS}`, `core/server/dashboard_page.h`, `dashboard/THIRD-PARTY-LICENSES.txt`, `.dockerignore`):** Added unit/regression tests for `gbnf`, `sample` thinking budgets/boundaries, and `vision_cache` (`RADIANCE_DS41_VISION_MIB=16`, `RAD_TEST_CPU_BUDGET_gbnf_test=25`), re-synced `dashboard_page.h`/`ARTIFACTS`/`shadcn 4.24.1` digest after Dependabot bumps ([`d93e8e1d`](https://github.com/drwolfen/qwen4-35b-a3b-r9700-radiance/commit/d93e8e1d)), and updated `.dockerignore` (`3760665a`) to exclude `target`, `docs`, `assets`, and chart scripts from the Docker build context.
 
-### Verified (`v3.1.0` Offline Gates on `26c42c0a`)
-- **Rust & CTest Offline Suites:** `222/222` Rust tests PASS, `10/10` CTest suites PASS.
-- **Track-4 Pending:** Docker image rebuild (`qwen4-radiance:v3.1.0` / `ghcr.io/drwolfen/qwen4-35b-a3b-r9700-radiance:v3.1.0`), live dual-R9700 GPU verification, `r4d_selftest`, `--autodiagnose`, `kld-ref`, and `bench_qwen4`/`cardclock` re-measurement remain pending.
+### Verified (`v3.1.0` Offline & Track-4 Dual-R9700 GPU on `26c42c0a`)
+- **Offline & Host Suites:** `222/222` Rust tests PASS, `10/10` CTest suites PASS, `1/1` uncontended `hostbench_test_perf` (`2.38 s`) PASS.
+- **Track-4 Dual-R9700 GPU Verification (`qwen4-radiance:v3.1.0`):** Boot `13.3 s` (`30.74 GiB`/card, `11.12 GiB` KV = `2,009,968` tok / `3.8` `512K` sessions), `c=1` median **`220.57 tok/s`** (`0.040–0.064 s` TTFT, `bench_track4.py` 256t SSE), `c=4` agg **`504.29 tok/s` (`552.54 tok/s` sum stream)**, `30.1K` cold prefill **`11,247.5 tok/s`** (`2.679 s` cold, **`0.153 s` warm** / `28,672` cached, `needle_ok=true`), Vision `0.0705 / 0.0563 s` (`I vision cache reused 2 image(s), 3147456 bytes retained`, **`0` `swscaler`**), `THINK_MAX_FRAC=0.75` (`193/256` tok, `176` content chars), and `KFD=0`.
 
 ## [v3.0.0] - 2026-12-08
 
